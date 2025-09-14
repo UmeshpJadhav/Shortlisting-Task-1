@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const axios = require('axios'); // Add axios to the requires
 const User = require('../models/User');
 const dotenv = require("dotenv");
 dotenv.config();
@@ -94,3 +95,65 @@ exports.storeInstaUsername = async (req, res) => {
 };
 
 
+
+// Post Instagram Comment
+exports.postComment = async (req, res) => {
+    const { mediaId, commentText } = req.body;
+    const userId = req.user.id;
+
+    if (!mediaId || !commentText) {
+        return res.status(400).json({ error: 'Media ID and comment text are required' });
+    }
+
+    if (commentText.length > 300) {
+        return res.status(400).json({ error: 'Comment cannot be longer than 300 characters' });
+    }
+
+    try {
+        // Get the user to verify they have an Instagram username
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        if (!user.insta_username) {
+            return res.status(400).json({ error: 'Instagram username not set for this user' });
+        }
+
+        // Instagram Graph API endpoint for posting comments
+        // Note: This requires the 'instagram_manage_comments' permission
+        const url = `https://graph.instagram.com/${mediaId}/comments`;
+        
+        const response = await axios.post(url, null, {
+            params: {
+                message: commentText,
+                access_token: "IGAARyPjOfdWNBZAE1qQVZAzWTk1UWFPUkV4MlVkZAWwzcXduZAE81MldaNm9MOU5nQ0hKRFpHUXRvZA1UwN09PVkxJYUV2TEhsdUlXSnRKcnhadHpUenFhYnlhUDJtUmFzV1U5Y3k5YmQ4YS1RTVVEc1B0cHk4cXlNanpOelQxZAkwzQQZDZD"
+            }
+        });
+
+        // If we reach here, the comment was posted successfully
+        res.status(200).json({
+            success: true,
+            message: 'Comment posted successfully',
+            comment: {
+                id: response.data.id,
+                text: commentText,
+                username: user.insta_username,
+                timestamp: new Date().toISOString()
+            }
+        });
+
+    } catch (error) {
+        console.error('Error posting comment:', error.response?.data || error.message);
+        
+        let errorMessage = 'Error posting comment';
+        if (error.response?.data?.error) {
+            errorMessage = error.response.data.error.message || errorMessage;
+        }
+        
+        res.status(500).json({
+            success: false,
+            error: errorMessage
+        });
+    }
+};
